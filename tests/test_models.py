@@ -1,11 +1,24 @@
-from models import get_provider_for_task
+from fastapi.testclient import TestClient
+
+from backend.main import PROVIDER_COSTS, app
+
+client = TestClient(app)
 
 
 def test_code_routing():
-    provider = get_provider_for_task('write python code')
-    assert provider == 'claude'
+    response = client.post("/orchestrate", json={"prompt": "write python code", "provider": "claude"})
+    assert response.status_code == 200
+    assert response.json()["provider_used"] == "claude"
+
+
+def test_auto_routing_uses_lowest_cost():
+    response = client.post("/orchestrate", json={"prompt": "write python code"})
+    assert response.status_code == 200
+    assert response.json()["provider_used"] == min(PROVIDER_COSTS, key=PROVIDER_COSTS.get)
 
 
 def test_cost_calculation():
-    cost = calculate_cost('claude', 1000)
-    assert cost == 0.003
+    response = client.post("/orchestrate", json={"provider": "claude", "prompt": "token " * 500})
+    assert response.status_code == 200
+    assert response.json()["tokens_used"] == 1000
+    assert response.json()["estimated_cost"] == 0.003
